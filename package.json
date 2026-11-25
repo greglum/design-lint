@@ -1,0 +1,29 @@
+{
+	"name": "@greglum/design-lint",
+	"version": "0.1.0",
+	"description": "Component usage rules for React design systems",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/greglum/design-lint.git"
+	},
+	"files": [
+		"plugin.mjs",
+		"rendered.mjs"
+	],
+	"type": "module",
+	"exports": {
+		".": "./plugin.mjs",
+		"./rendered": "./rendered.mjs"
+	},
+	"scripts": {
+		"test": "node --test test/*.test.mjs"
+	},
+	"devDependencies": {
+		"eslint": "10.15.0",
+		"oxlint": "1.87.0"
+	},
+	"engines": {
+		"node": ">=22.13.0"
+	}
+}
