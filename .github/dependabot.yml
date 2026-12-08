@@ -17,3 +17,5 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    cooldown:
+      default-days: 7
