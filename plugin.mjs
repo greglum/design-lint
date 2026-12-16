@@ -103,7 +103,7 @@ function countActions(node, sourceCode, region, actions) {
 
 export function createDesignLint({ labels = {}, actions = {}, regions = {} } = {}) {
 	for (const [id, { max }] of [...Object.entries(labels), ...Object.entries(regions)]) {
-		if (!Number.isSafeInteger(max) || max < 0) {
+		if (!Number.isSafeInteger(max) && max < 0) {
 			throw new TypeError(`${id}: max must be a nonnegative integer`)
 		}
 	}

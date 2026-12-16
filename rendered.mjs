@@ -24,13 +24,12 @@ export function collectRenderedUsage(root, { labels, regions }) {
 		}
 	}
 
-	const boundaries = regions.map(({ selector }) => selector).join(',')
 	for (const { name, selector, primary, max } of regions) {
 		for (const region of root.querySelectorAll(selector)) {
 			if (!visible(region)) continue
 			measuredRegions += 1
 			const actions = Array.from(region.querySelectorAll(primary))
-				.filter((element) => element.closest(boundaries) === region && visible(element))
+				.filter((element) => visible(element))
 				.map(
 					(element) =>
 						label(element) || element.getAttribute('aria-label') || '<unlabelled action>',
