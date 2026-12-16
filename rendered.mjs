@@ -19,7 +19,7 @@ export function collectRenderedUsage(root, { labels, regions }) {
 			if (!text) continue
 			measuredLabels += 1
 			const length = Array.from(segmenter.segment(text)).length
-			const exceedsLimit = length >= max
+			const exceedsLimit = length > max
 			if (exceedsLimit) violations.push({ rule: 'max-label-length', text, length, max })
 		}
 	}
