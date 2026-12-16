@@ -1,0 +1,50 @@
+# Installed by workflow-kit. The reviewer must already exist on the base branch.
+name: Kit review
+
+on:
+  pull_request:
+    branches: [pilot/kit-review-base]
+    types: [opened, ready_for_review, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: kit-review-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Kit review
+    if: >-
+      github.head_ref == 'pilot/kit-review-case' &&
+      github.actor == github.repository_owner &&
+      github.event_name == 'pull_request' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.type == 'User' &&
+      github.event.sender.type == 'User'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Load the reviewer from the base commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: /.github/kit-review/review.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Preview coverage without a provider
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_PROVIDER: preview
+        run: python3 -I .github/kit-review/review.py
+      - name: Review changed lines
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_PROVIDER: gemini
+          REVIEW_MODEL: gemini-3.5-flash-lite
+          REVIEW_GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 -I .github/kit-review/review.py
