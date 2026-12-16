@@ -55,7 +55,22 @@ class NoRedirect(HTTPRedirectHandler):
 def request(url, headers, payload=None):
     data = None if payload is None else json.dumps(payload).encode()
     req = Request(url, data, {"Content-Type": "application/json", **headers})
-    with build_opener(NoRedirect).open(req, timeout=75) as response:
+    service = "GitHub" if payload is None else "Model provider"
+    try:
+        response = build_opener(NoRedirect).open(req, timeout=75)
+    except HTTPError as error:
+        hint = {
+            401: "Check the configured key or token.",
+            403: "Check access permissions and rate limits.",
+            404: "Check the repository, PR or model ID.",
+            429: "Rate limit or quota reached. Check usage before retrying.",
+        }.get(error.code, "Check service status and request settings.")
+        raise Unavailable(f"{service} HTTP {error.code}. {hint}") from None
+    except (URLError, OSError):
+        raise Unavailable(
+            f"{service} connection failed. Check network access."
+        ) from None
+    with response:
         body = response.read(4_000_001)
         if len(body) > 4_000_000:
             raise Unavailable("Response exceeded 4 MB")
@@ -96,7 +111,10 @@ def review(provider, model, key, files):
         if choice["finish_reason"] != "stop" or choice["message"].get("refusal"):
             raise Unavailable("Incomplete provider response")
         content = choice["message"]["content"]
-    return json.loads(content)["findings"]
+    try:
+        return json.loads(content)["findings"]
+    except (ValueError, TypeError, KeyError):
+        raise Unavailable("The model did not return a JSON findings report.") from None
 
 
 def added_lines(patch):
@@ -134,6 +152,7 @@ def prepare(changes, exclude):
         added = added_lines(patch)
         if (
             len(added) != change["additions"]
+            or patch.count("\n-") != change["deletions"]
             or not name.isprintable()
             or not patch.startswith("@@ ")
         ):
@@ -166,9 +185,13 @@ def escape(text):
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
-def report(status, findings=()):
+def report(status, findings=(), preview=()):
     print("KIT_REVIEW " + status)
     summary = [f"## Kit review\n\n{html.escape(status)}"]
+    if preview:
+        summary.append("### Files that would go to the provider")
+        paths = [f"{item['file']} ({len(item['added'])} added)" for item in preview]
+        summary.append("<pre>" + html.escape("\n".join(paths)) + "</pre>")
     for path, line, message in findings:
         print(
             "KIT_FINDING "
@@ -218,14 +241,15 @@ def run():
     provider = os.getenv("REVIEW_PROVIDER", "")
     model = os.getenv("REVIEW_MODEL", "")
     key = os.getenv(f"REVIEW_{provider.upper()}_KEY")
-    if provider != "preview" and (
-        provider not in ENDPOINTS
-        or not re.fullmatch(r"[a-zA-Z0-9._-]{1,100}", model)
-        or not key
-    ):
-        raise Unavailable(
-            "Set REVIEW_PROVIDER, REVIEW_MODEL and the matching provider secret"
-        )
+    if provider != "preview":
+        if provider not in ENDPOINTS:
+            raise Unavailable(
+                "Set REVIEW_PROVIDER to preview, gemini, openai or anthropic"
+            )
+        if not re.fullmatch(r"[a-zA-Z0-9._-]{1,100}", model):
+            raise Unavailable("Set REVIEW_MODEL to a supported model ID")
+        if not key:
+            raise Unavailable(f"Set the REVIEW_{provider.upper()}_KEY secret")
 
     def current():
         latest = request(url, headers)
@@ -255,11 +279,13 @@ def run():
         return
     if provider == "preview":
         report(
-            f"Preview at {head}. Eligible files {len(files)}, skipped {excluded}. No provider call made."
+            f"Preview at {head}. Eligible files {len(files)}, skipped {excluded}. No provider call made.",
+            preview=files,
         )
         return
     findings = validate(review(provider, model, key, files), files)
-    current()
+    if current() != count:
+        raise Unavailable("File list changed during review")
     report(
         f"{provider} {model} at {head} reviewed {len(files)} files, "
         f"skipped {excluded}, reported {len(findings)} findings. Advisory only.",
@@ -270,9 +296,6 @@ def run():
 if __name__ == "__main__":
     try:
         run()
-    except HTTPError as error:
-        report(f"Unavailable. HTTP {error.code}. Check access, quota and model.")
-        sys.exit(1)
     except Unavailable as error:
         report(f"Unavailable. {error}")
         sys.exit(1)
